@@ -1,5 +1,7 @@
 import argparse
-from copy import deepcopy
+import json
+import sqlite3
+from contextlib import asynccontextmanager, closing
 
 import uvicorn
 from a2a.server.agent_execution import AgentExecutor, RequestContext
@@ -41,14 +43,47 @@ BORSCHT = {
 }
 
 
-def search_recipe(query: str) -> dict | None:
-    normalized_query = " ".join(query.casefold().split())
-    if normalized_query in {"borscht", "borsch", "борщ", "український борщ"}:
-        return deepcopy(BORSCHT)
-    return None
+POTATO_SOUP = {
+    "name": "Potato soup",
+    "servings": 2,
+    "ingredients": [
+        {"name": "картопля", "quantity": 300, "unit": "g"},
+        {"name": "морква", "quantity": 100, "unit": "g"},
+        {"name": "вода", "quantity": 500, "unit": "ml"},
+    ],
+    "steps": ["Dice the potatoes and carrot and simmer in water until tender."],
+}
+
+
+def create_recipe_index() -> sqlite3.Connection:
+    index = sqlite3.connect(":memory:")
+    try:
+        index.execute("CREATE VIRTUAL TABLE recipes USING fts5(name, aliases, recipe UNINDEXED)")
+        index.executemany(
+            "INSERT INTO recipes (name, aliases, recipe) VALUES (?, ?, ?)",
+            [
+                (BORSCHT["name"], "borsch, український борщ", json.dumps(BORSCHT)),
+                (POTATO_SOUP["name"], "картопляний суп", json.dumps(POTATO_SOUP)),
+            ],
+        )
+    except sqlite3.Error:
+        index.close()
+        raise
+    return index
+
+
+def search_recipe(index: sqlite3.Connection, query: str) -> dict | None:
+    phrase = '"' + query.replace('"', '""') + '"'
+    match = index.execute(
+        "SELECT recipe FROM recipes WHERE recipes MATCH ? ORDER BY rank, rowid LIMIT 1",
+        (phrase,),
+    ).fetchone()
+    return json.loads(match[0]) if match else None
 
 
 class RecipeSearchExecutor(AgentExecutor):
+    index: sqlite3.Connection
+
     async def execute(self, context: RequestContext, event_queue: EventQueue) -> None:
         if context.message is None:
             raise ServerError(error=InvalidParamsError(message="A message is required."))
@@ -66,7 +101,7 @@ class RecipeSearchExecutor(AgentExecutor):
             return
 
         await updater.start_work()
-        recipe = search_recipe(query)
+        recipe = search_recipe(self.index, query)
         result = DataPart(data={"recipe": recipe})
         await updater.add_artifact([Part(result)], name="recipe-search-result")
         await updater.complete()
@@ -93,11 +128,19 @@ def build_app(url: str):
         default_output_modes=["application/json"],
         skills=[skill],
     )
+    executor = RecipeSearchExecutor()
+
+    @asynccontextmanager
+    async def lifespan(_app):
+        with closing(create_recipe_index()) as index:
+            executor.index = index
+            yield
+
     handler = DefaultRequestHandler(
-        agent_executor=RecipeSearchExecutor(),
+        agent_executor=executor,
         task_store=InMemoryTaskStore(),
     )
-    return A2AStarletteApplication(agent_card=card, http_handler=handler).build()
+    return A2AStarletteApplication(agent_card=card, http_handler=handler).build(lifespan=lifespan)
 
 
 if __name__ == "__main__":

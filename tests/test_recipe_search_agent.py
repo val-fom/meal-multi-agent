@@ -1,9 +1,10 @@
 import json
 import unittest
+from contextlib import closing
 
 from starlette.testclient import TestClient
 
-from recipe_search_agent import BORSCHT, build_app, search_recipe
+from recipe_search_agent import BORSCHT, POTATO_SOUP, build_app, create_recipe_index, search_recipe
 
 
 def request(method, query):
@@ -30,11 +31,10 @@ class RecipeSearchTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         return response.json()["result"]
 
-    def test_lookup_normalizes_query(self):
-        recipe = search_recipe("  УКРАЇНСЬКИЙ   БОРЩ ")
-        self.assertEqual(recipe["servings"], 4)
-        self.assertIn("буряк", [ingredient["name"] for ingredient in recipe["ingredients"]])
-        self.assertIsNone(search_recipe("ramen"))
+    def test_lookup_matches_unicode_aliases_and_whitespace(self):
+        with closing(create_recipe_index()) as index:
+            recipe = search_recipe(index, "  УКРАЇНСЬКИЙ   БОРЩ ")
+        self.assertEqual(recipe, BORSCHT)
 
     def test_agent_card(self):
         response = self.client.get("/.well-known/agent-card.json")
@@ -45,7 +45,13 @@ class RecipeSearchTests(unittest.TestCase):
         self.assertEqual(card["skills"][0]["id"], "search-recipes")
 
     def test_send_returns_a_recipe_or_no_match(self):
-        for query, expected_recipe in (("borscht", BORSCHT), ("ramen", None)):
+        cases = [
+            ("borscht", BORSCHT),
+            ("картопляний суп", POTATO_SOUP),
+            ("ramen", None),
+            ('borscht" OR "soup', None),
+        ]
+        for query, expected_recipe in cases:
             with self.subTest(query=query):
                 task = self._send(query)
                 self.assertEqual(task["status"]["state"], "completed")
