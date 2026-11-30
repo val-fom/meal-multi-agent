@@ -68,3 +68,35 @@ The `price-quotes` artifact contains the price in UAH and the price basis
 reported by Silpo. A missing match returns a null price. A failed Silpo
 connection returns a failed task. Offline tests run with the same unittest
 command and use test responses for Silpo.
+
+## Run the complete meal planner
+
+Install the updated Python dependencies with
+`python -m pip install -r requirements.txt`, then start the Recipe Search
+Agent and the Price Agent in two terminals using the commands above.
+From a third terminal, run:
+
+```sh
+python main_agent.py "make borscht for 4"
+```
+
+The Main Agent discovers both Agent Cards and calls the two servers over A2A.
+It scales ingredients to the requested servings and calculates the estimated
+cost of the quantities used, based on the available price units. A subtotal
+covers the priced ingredients. The full total is null if any price or unit is
+missing. The CLI exits with code 1 if the full total is unavailable.
+
+The default parser supports `make <dish> for <servings>`. To use GPT-5 mini
+for a free-form request, set `OPENAI_API_KEY` in your environment and pass
+`--openai`:
+
+```sh
+python main_agent.py --openai "Please find borscht for four people"
+```
+
+The offline tests include the complete borscht flow through both A2A
+applications with fixed test prices:
+
+```sh
+python -m unittest tests.test_main_agent.MainAgentTests.test_borscht_for_four_through_both_agents -v
+```
