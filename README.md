@@ -8,10 +8,11 @@ Demo scenario: `make borscht for 4`.
 
 ## Run the Recipe Search Agent
 
-This first version uses an in-memory borscht recipe. It demonstrates the
-A2A contract before the local search engine is connected.
+The agent uses a local SQLite FTS5 full-text index. On startup it indexes
+two bundled recipes, borscht and potato soup, with English and Ukrainian
+search terms.
 
-With Python 3.11 or newer:
+With Python 3.11 or newer and SQLite with FTS5 support:
 
 ```sh
 python3 -m venv .venv
