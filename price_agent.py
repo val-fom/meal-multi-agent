@@ -60,7 +60,7 @@ async def quote_ingredient(session: ClientSession, ingredient: str) -> dict:
 
 async def lookup_prices(ingredients: list[str], *, latitude: float, longitude: float) -> list[dict]:
     executable = Path(__file__).resolve().parent / "node_modules" / ".bin" / "silpo-mcp"
-    server = StdioServerParameters(command=str(executable))
+    server = StdioServerParameters(command=str(executable.resolve()))
     async with stdio_client(server) as (read, write):
         async with ClientSession(read, write, read_timeout_seconds=timedelta(seconds=20)) as session:
             await session.initialize()
