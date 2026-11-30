@@ -22,14 +22,19 @@ def request(method, query):
 
 
 class RecipeSearchTests(unittest.TestCase):
+    def setUp(self):
+        self.client = self.enterContext(TestClient(build_app("http://testserver/")))
+
+    def _send(self, query):
+        response = self.client.post("/", json=request("message/send", query))
+        self.assertEqual(response.status_code, 200)
+        return response.json()["result"]
+
     def test_lookup_normalizes_query(self):
         recipe = search_recipe("  УКРАЇНСЬКИЙ   БОРЩ ")
         self.assertEqual(recipe["servings"], 4)
         self.assertIn("буряк", [ingredient["name"] for ingredient in recipe["ingredients"]])
         self.assertIsNone(search_recipe("ramen"))
-
-    def setUp(self):
-        self.client = self.enterContext(TestClient(build_app("http://testserver/")))
 
     def test_agent_card(self):
         response = self.client.get("/.well-known/agent-card.json")
@@ -42,18 +47,13 @@ class RecipeSearchTests(unittest.TestCase):
     def test_send_returns_a_recipe_or_no_match(self):
         for query, expected_recipe in (("borscht", BORSCHT), ("ramen", None)):
             with self.subTest(query=query):
-                task = self.send(query)
+                task = self._send(query)
                 self.assertEqual(task["status"]["state"], "completed")
                 result = task["artifacts"][0]["parts"][0]["data"]
                 self.assertEqual(result, {"recipe": expected_recipe})
 
     def test_blank_query_is_rejected(self):
-        self.assertEqual(self.send("  ")["status"]["state"], "rejected")
-
-    def send(self, query):
-        response = self.client.post("/", json=request("message/send", query))
-        self.assertEqual(response.status_code, 200)
-        return response.json()["result"]
+        self.assertEqual(self._send("  ")["status"]["state"], "rejected")
 
     def test_stream_emits_progress_recipe_and_completion(self):
         with self.client.stream("POST", "/", json=request("message/stream", "борщ")) as response:
