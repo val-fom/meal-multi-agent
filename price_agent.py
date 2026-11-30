@@ -6,6 +6,7 @@ import re
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
 from functools import partial
+from pathlib import Path
 
 import uvicorn
 from a2a.server.agent_execution import AgentExecutor, RequestContext
@@ -58,7 +59,8 @@ async def quote_ingredient(session: ClientSession, ingredient: str) -> dict:
 
 
 async def lookup_prices(ingredients: list[str], *, latitude: float, longitude: float) -> list[dict]:
-    server = StdioServerParameters(command="npx", args=["--yes", "silpo-mcp@2.0.0"])
+    executable = Path(__file__).resolve().parent / "node_modules" / ".bin" / "silpo-mcp"
+    server = StdioServerParameters(command=str(executable))
     async with stdio_client(server) as (read, write):
         async with ClientSession(read, write, read_timeout_seconds=timedelta(seconds=20)) as session:
             await session.initialize()

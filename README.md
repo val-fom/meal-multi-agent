@@ -47,13 +47,12 @@ python -m unittest discover -s tests -v
 
 ## Run the Price Agent
 
-With the Python dependencies installed, use Node.js 18+ and `npx` to run the
-Silpo MCP integration. The agent starts `silpo-mcp@2.0.0` when it looks up
-prices. The first lookup may need to download the package. The default
-location is central Kyiv. Use `--latitude` and `--longitude` to select another
-location served by Silpo.
+With the Python dependencies installed, use Node.js 18+ and npm to install
+Silpo MCP locally in this project. The default location is central Kyiv.
+Use `--latitude` and `--longitude` to select another location served by Silpo.
 
 ```sh
+npm install --no-save --package-lock=false silpo-mcp@2.0.0
 python price_agent.py
 ```
 
