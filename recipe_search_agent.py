@@ -61,19 +61,14 @@ class RecipeSearchExecutor(AgentExecutor):
 
         updater = TaskUpdater(event_queue, task.id, task.context_id)
         if not query:
-            await updater.reject(
-                message=updater.new_agent_message(
-                    [Part(root=DataPart(data={"error": "A dish name is required."}))]
-                )
-            )
+            error = DataPart(data={"error": "A dish name is required."})
+            await updater.reject(message=updater.new_agent_message([Part(error)]))
             return
 
         await updater.start_work()
         recipe = search_recipe(query)
-        await updater.add_artifact(
-            [Part(root=DataPart(data={"recipe": recipe}))],
-            name="recipe-search-result",
-        )
+        result = DataPart(data={"recipe": recipe})
+        await updater.add_artifact([Part(result)], name="recipe-search-result")
         await updater.complete()
 
     async def cancel(self, context: RequestContext, event_queue: EventQueue) -> None:
@@ -81,6 +76,13 @@ class RecipeSearchExecutor(AgentExecutor):
 
 
 def build_app(url: str):
+    skill = AgentSkill(
+        id="search-recipes",
+        name="Search recipes",
+        description="Find a recipe by its dish name.",
+        tags=["recipe", "search"],
+        examples=["borscht", "борщ"],
+    )
     card = AgentCard(
         name="Recipe Search Agent",
         description="Looks up a recipe and returns its base servings and ingredients.",
@@ -89,15 +91,7 @@ def build_app(url: str):
         capabilities=AgentCapabilities(streaming=True),
         default_input_modes=["text/plain"],
         default_output_modes=["application/json"],
-        skills=[
-            AgentSkill(
-                id="search-recipes",
-                name="Search recipes",
-                description="Find a recipe by its dish name.",
-                tags=["recipe", "search"],
-                examples=["borscht", "борщ"],
-            )
-        ],
+        skills=[skill],
     )
     handler = DefaultRequestHandler(
         agent_executor=RecipeSearchExecutor(),

@@ -3,7 +3,7 @@ import unittest
 
 from starlette.testclient import TestClient
 
-from recipe_search_agent import build_app, search_recipe
+from recipe_search_agent import BORSCHT, build_app, search_recipe
 
 
 def request(method, query):
@@ -39,23 +39,21 @@ class RecipeSearchTests(unittest.TestCase):
         self.assertTrue(card["capabilities"]["streaming"])
         self.assertEqual(card["skills"][0]["id"], "search-recipes")
 
-    def test_send_returns_completed_task_with_recipe(self):
-        response = self.client.post("/", json=request("message/send", "borscht"))
-        self.assertEqual(response.status_code, 200)
-        task = response.json()["result"]
-        self.assertEqual(task["status"]["state"], "completed")
-        self.assertEqual(task["artifacts"][0]["parts"][0]["data"]["recipe"]["name"], "Borscht")
-
-    def test_unknown_dish_returns_empty_result(self):
-        response = self.client.post("/", json=request("message/send", "ramen"))
-        task = response.json()["result"]
-        self.assertEqual(task["status"]["state"], "completed")
-        self.assertIsNone(task["artifacts"][0]["parts"][0]["data"]["recipe"])
+    def test_send_returns_a_recipe_or_no_match(self):
+        for query, expected_recipe in (("borscht", BORSCHT), ("ramen", None)):
+            with self.subTest(query=query):
+                task = self.send(query)
+                self.assertEqual(task["status"]["state"], "completed")
+                result = task["artifacts"][0]["parts"][0]["data"]
+                self.assertEqual(result, {"recipe": expected_recipe})
 
     def test_blank_query_is_rejected(self):
-        response = self.client.post("/", json=request("message/send", "  "))
-        task = response.json()["result"]
-        self.assertEqual(task["status"]["state"], "rejected")
+        self.assertEqual(self.send("  ")["status"]["state"], "rejected")
+
+    def send(self, query):
+        response = self.client.post("/", json=request("message/send", query))
+        self.assertEqual(response.status_code, 200)
+        return response.json()["result"]
 
     def test_stream_emits_progress_recipe_and_completion(self):
         with self.client.stream("POST", "/", json=request("message/stream", "борщ")) as response:
