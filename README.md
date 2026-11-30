@@ -44,3 +44,27 @@ Run the offline tests:
 ```sh
 python -m unittest discover -s tests -v
 ```
+
+## Run the Price Agent
+
+With the Python dependencies installed, use Node.js 18+ and npm to install
+Silpo MCP locally in this project. The default location is central Kyiv.
+Use `--latitude` and `--longitude` to select another location served by Silpo.
+
+```sh
+npm install --no-save --package-lock=false silpo-mcp@2.0.0
+python price_agent.py
+```
+
+From another terminal, query the agent for a beet price:
+
+```sh
+curl -sS http://127.0.0.1:8002/ \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"message/send","params":{"message":{"role":"user","messageId":"demo-prices","parts":[{"kind":"data","data":{"ingredients":["буряк"]}}]}}}'
+```
+
+The `price-quotes` artifact contains the price in UAH and the price basis
+reported by Silpo. A missing match returns a null price. A failed Silpo
+connection returns a failed task. Offline tests run with the same unittest
+command and use test responses for Silpo.
